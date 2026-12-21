@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const H=preload("res://game/events.gd")
 const G=preload("res://game/guests.gd")
 const E=preload("res://game/economy.gd")
 const Save=preload("res://game/save.gd")
@@ -169,6 +170,11 @@ func open(which):
 	scroll.add_child(column)
 	var s=game.sim.s
 	var sim=game.sim
+	if game.net.mode=="client" and which in ["morning","final"]:
+		line("Warten auf den Host|Waiting for the host",34)
+		line("%d €   /   ★ %.2f"%[s.cash,s.stars])
+		button("Verlassen|Leave",game.reset)
+		return
 	if not title:
 		line("L A S T   S T O P      /      %02d    •    %s"%[s.day,clock(s)],15,RED)
 	match which:
@@ -215,6 +221,10 @@ func open(which):
 		"journal":
 			line("Nachtbuch|Night log",34)
 			line(objective(s),19,AMBER)
+			line(("✓ " if s.flags.get("task") else "◇ ")+t(H.TASKS[mini(s.day-1,13)]),19)
+			line(t("Beweise  |Evidence  ")+str(s.clue.size())+"   /   3",17,MUTED)
+			if s.loop:
+				line(t("Nachtregel  |Night rule  ")+s.incident,17,RED)
 			line("Wäsche %d   /   Waren %d   /   ★ %.2f|Sheets %d   /   Goods %d   /   ★ %.2f"%[s.linen,s.goods,s.stars,s.linen,s.goods,s.stars])
 			line("West 01–08     •     Ost 09–16     •     Büro links     •     Wäsche rechts|West 01–08   •   East 09–16   •   Office left   •   Laundry right",16,MUTED)
 			for g in s.guests:
@@ -257,6 +267,8 @@ func open(which):
 				var b=act("%02d   %s"%[i,status],"take",i,st=="free",r)
 				b.disabled=st!="free" or s.locked
 			act("Ablegen|Put back","return")
+			if s.scene.has("stolen"):
+				act("Eintrag ∅ löschen|Clear entry ∅","audit")
 		"stock":
 			line("Lager|Store",32)
 			act("+10  Wäsche     −20 €|+10  Linen     −20 €","sheets")
@@ -286,11 +298,82 @@ func open(which):
 				act("Nächste Schicht|Next shift","next",0,true)
 		_:
 			extra(which)
-	if which not in ["title","pause","morning","options","final","ending"]:
+	if which not in ["title","pause","morning","options","final","ending","network","connecting"]:
 		button("Zurück     /     Esc|Back     /     Esc",open.bind(""))
 
-func extra(_which):
-	pass
+func extra(which):
+	var s=game.sim.s
+	match which:
+		"ledger":
+			if s.day>1 and not s.flags.get("stop"):
+				act("Anreise für heute schließen|Stop arrivals for tonight","stop")
+			if s.day>=4:
+				if s.job:
+					line(t("Abreise in  |Departure in  ")+str(ceili(s.job.end-s.t))+" s",20,AMBER)
+					line("✓" if s.job.done else "Liefern an Theke in der Wäscherei|Serve from the laundry counter")
+				else:
+					line("Drehort + Crew   /   2 Blöcke pro Nacht|Location + crew   /   2 blocks per night",21,AMBER)
+					line("Busplatz, ★ 3,25, 5 freie Zimmer. 144 s je Block. 5 % Rücklage bis zur nächsten Nacht.|Bus bay, ★ 3.25, 5 free rooms. 144 s per block. 5% withheld until next night.",17)
+					for risk in [false,true]:
+						var q=E.quote(s,risk)
+						var txt=t("Sonderdreh|Risk shoot") if risk else t("Standarddreh|Regular shoot")
+						act(txt+"   /   %d ×     +%d €     +%d € Diner"%[q.rooms.size(),q.gross,q.food],"risk" if risk else "deal")
+					line("Dinerbonus für 1 Ware pro Zimmer. Beim Sonderdreh ist die Lieferung Pflicht, sonst 25 % Strafe statt Honorar.|Diner bonus for 1 item per suite. Risk shoots require delivery or incur a 25% penalty and no fee.",16,RED)
+		"fuse":
+			line("Stromzähler|Power meter",33)
+			line("%.1f kWh    /    "%s.meter+t("Ost getrennt|East isolated" if s.isolated else "Ost aktiv|East online"),22,AMBER)
+			act("Ostkreis trennen|Isolate east circuit","isolate")
+			act("Hauptschalter zurücksetzen|Reset mains","reset")
+		"thirteen":
+			line("13    /    "+str(s.special.fee)+" €",32)
+			line("Nur bei geschlossener Tür bis Sonnenaufgang.|Keep the door closed until dawn.")
+			act("Lauschen|Listen","listen")
+			act("Tür öffnen   /   Vergütung aufgeben|Open door   /   Lose payment","open13",0,true)
+		"mia":
+			line("Mia …?",36)
+			act("•  •  —","mia")
+			act("—  •  •","false_knock")
+		"final":
+			line("06:00   /   "+str(s.cash)+" €",36)
+			line("Am anderen Ende der Leitung atmet dein Vater.|Your father breathes at the other end of the line.")
+			act("Mia holen und Vertrag verbrennen|Take Mia and burn the contract","choose","home",true).disabled=not "mia" in s.clue
+			act("500.000 € übergeben|Pay €500,000","choose","paid").disabled=s.cash<500000
+			act("Vertrag übernehmen|Sign the contract","choose","owner")
+			act("Gäste evakuieren und fliehen|Evacuate the guests and flee","choose","evac")
+			act("Die Frist verstreichen lassen|Let the deadline pass","choose","late")
+		"ending":
+			line("E N D E   /   14",24,RED)
+			line(H.ENDINGS[s.ending],32)
+			button("Hauptmenü   •   Endlosmodus|Title   •   Endless mode",game.reset,true)
+		_:
+			extensions(which)
+
+func extensions(which):
+	match which:
+		"title":
+			button("Koop    /    LAN + IP|Co-op    /    LAN + IP",open.bind("network"))
+		"pause":
+			if game.net.mode=="offline":
+				button("Diese Schicht hosten|Host this shift",game.host_game)
+			else:
+				line("Online   /   UDP 27413   /   "+str(game.multiplayer.get_peers().size()+1)+"   •   "+t("Zeit läuft weiter|Time keeps running"),18,AMBER)
+		"network":
+			line("Koop  /  1–4|Co-op  /  1–4",32)
+			line("Vertrautes LAN oder direkte IP   •   UDP 27413|Trusted LAN or direct IP   •   UDP 27413",19)
+			button("Neues Spiel hosten|Host new game",game.host_game,true)
+			ip=LineEdit.new()
+			ip.placeholder_text="192.168.1.10"
+			ip.custom_minimum_size.y=50
+			ip.add_theme_font_size_override("font_size",22)
+			column.add_child(ip)
+			button("Beitreten|Join",game.join_game)
+			button("Zurück|Back",open.bind("title"))
+		"connecting":
+			line("Verbindung wird aufgebaut …|Connecting …",28)
+			button("Abbrechen|Cancel",game.reset)
+		"developer":
+			for k in ["day","power","walker","porter","copy","13","final"]:
+				button(k,game.debug_jump.bind(k))
 
 func toggle(k):
 	opts[k]=not opts[k]
@@ -311,7 +394,11 @@ func objective(s):
 		"car": return "E    Aussteigen   /   Die letzte Nachricht von Mia ist drei Wochen alt.|E    Get out   /   Mia last called three weeks ago."
 		"dark": return "Rezeption   /   Lichtschalter rechts am Eingang|Reception   /   Light switch on the right of the entrance"
 		"call": return "Telefon am Tresen abheben|Answer the phone at the desk"
-	if s.phone!="":
+	if game.pid() in s.scene.hidden:
+		return "Im Spind    /    E verlassen|Hiding    /    E to leave"
+	if s.outage:
+		return "Sicherungskasten außen links   /   F Taschenlampe|Outside breaker, left   /   F flashlight"
+	if s.phone!="" or s.complaint:
 		return "Das Telefon klingelt|The phone is ringing"
 	var w=game.sim.waiting()
 	if w:
@@ -321,20 +408,26 @@ func objective(s):
 			return "Ankunft am Parkplatz|Arrival in the car park"
 		if w.paid and game.sim.key(game.pid()) is int:
 			return "Schlüssel am Tresen übergeben|Hand over the key at the front desk"
-		if "free" not in s.rooms and "held" not in s.rooms:
-			if game.sim.key(game.pid())=="linen":
+		if "free" not in s.rooms and "held" not in s.rooms and "dirty" in s.rooms:
+			if str(game.sim.key(game.pid()))=="linen":
 				return "Zimmer %02d   /   Tür öffnen, dann Bett beziehen|Room %02d   /   Open the door, then change sheets"%[s.rooms.find("dirty"),s.rooms.find("dirty")]
 			return "Wäscherei rechts   /   Frische Wäsche holen|Laundry on the right   /   Pick up fresh sheets"
 		if w.paid:
 			return "Schlüsselbrett hinter dem Tresen|Key board behind the desk"
 		return "Gast am Tresen ansprechen|Talk to the guest at the desk"
+	if s.job:
+		return ("✓ " if s.job.done else t("Wäschetheke   /   Crew beliefern   |Laundry counter   /   Serve crew   "))+str(maxi(0,ceili(s.job.end-s.t)))+" s"
+	if s.scene.has("stolen"):
+		return "Falschen Eintrag am Brett prüfen|Audit the rack for false entries"
 	if game.sim.can_skip():
 		return "Kassenbuch   /   Schicht abschließen|Ledger   /   Close the shift"
+	if s.day>1:
+		return ("✓ " if s.flags.get("task") else "◇ ")+t(H.TASKS[mini(s.day-1,13)])
 	return "Tab    Nachtbuch   /   Auf den nächsten Anruf warten|Tab    Log   /   Wait for the next call"
 
 func update(s,dt,target):
 	timer-=dt
-	toast.visible=timer>0 and menu in ["","cctv"]
+	toast.visible=timer>0 and menu in ["","cctv","guest","ledger","keys","stock","title"]
 	tape.visible=opts.vhs
 	for l in [stats,hint,use,hand,dot]:
 		l.visible=menu in ["","cctv"]
@@ -343,11 +436,11 @@ func update(s,dt,target):
 	stats.text=t("NACHT  |NIGHT  ")+"%02d    /    %s      •      %d €      ★ %.1f"%[s.day,clock(s),s.cash,s.stars]
 	hint.text=t(objective(s))
 	var item=game.sim.key(game.pid())
-	hand.text=t("Wäsche|Linen") if item=="linen" else ("# %02d"%item if item is int else "TAB    /    "+t("Journal|Log"))
+	hand.text=t("Wäsche|Linen") if str(item)=="linen" else ("# %02d"%item if item is int else "TAB    /    "+t("Journal|Log"))
 	use.text=""
 	if target!="":
 		use.text="[ E ]   "+game.world.targets[target][2 if opts.en else 1]
 	if menu=="cctv":
-		hint.text="CAM  %02d   /   E →      ESC ×"%(game.cam_index+1)
+		hint.text="CAM  %02d   /   E →      ESC ×     B   "%(game.cam_index+1)+t("Glocke|Bell")
 		use.text=""
 		dot.visible=false

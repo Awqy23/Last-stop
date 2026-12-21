@@ -19,6 +19,8 @@ var crouch=false
 var pitch=0.0
 var last_phase=""
 var step_timer=0.0
+var net=preload("res://game/network.gd").new()
+var dev=false
 var sound
 
 func _ready():
@@ -50,16 +52,64 @@ func _ready():
 	ui.build(self)
 	sim.notice.connect(ui.say)
 	sim.checkpoint.connect(save_game)
+	sim.sight=clear_line
 	setup_extra()
 	reset()
 
+func clear_line(a,b):
+	var offset=Vector3.UP*1.3
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a+offset,b+offset,1)).is_empty()
+
 func setup_extra():
-	pass
+	sound=preload("res://game/audio.gd").new()
+	add_child(sound)
+	sound.build(self)
+	add_child(net)
+	net.setup(self)
+	dev="--dev" in OS.get_cmdline_user_args()
+
+func host_game():
+	if net.host():
+		if not active:
+			new_game(false)
+		ui.open("")
+		ui.say("Host aktiv   /   UDP 27413|Hosting   /   UDP 27413")
+	else:
+		ui.open("network")
+
+func join_game():
+	var address=ui.ip.text.strip_edges()
+	if net.join(address):
+		ui.open("connecting")
+	else:
+		ui.open("network")
+		ui.line("IP oder Port prüfen|Check IP or port",18,UI.RED)
+
+func debug_jump(a):
+	if not dev or net.mode=="client":
+		return
+	if a=="day":
+		sim.settle()
+	elif a=="final":
+		sim.s.phase="final"
+		sim.s.cash=500000
+		sim.s.clue=["contract","mia","tape"]
+	else:
+		sim.s.incident=a
+		if a=="13":
+			sim.s.special={"real":true,"knock":false,"opened":false,"fee":2400}
+		if a=="copy" and not sim.occupant(1).is_empty() and not sim.waiting():
+			sim.s.phone="copy"
+		else:
+			Sim.H.trigger(sim)
+	ui.open("")
+	sync_phase()
 
 func pid():
-	return 1
+	return net.id()
 
 func reset():
+	net.stop()
 	active=false
 	torch.visible=false
 	sim.start()
@@ -98,6 +148,10 @@ func sync_phase():
 		view.look_at(Vector3(0,1.67,-10))
 		view.current=true
 	elif phase in ["morning","final","ending"]:
+		if phase=="ending":
+			var f=FileAccess.open("user://done",FileAccess.WRITE)
+			if f:
+				f.store_8(1)
 		ui.open(phase)
 	else:
 		eyes.current=true
@@ -108,10 +162,15 @@ func save_game():
 		ui.say("Speichern fehlgeschlagen|Save failed")
 
 func send(action,arg=0):
+	if net.mode=="client":
+		net.request(action,arg)
+		return
 	var res=sim.command(action,pid(),arg)
 	after(action,res)
 
 func after(action,res):
+	if res and res!="✓" and ui.menu!="" and action not in ["inspect","pay","rate","buy","toggle","sheets","stock"]:
+		ui.say(res)
 	if res and res!="✓":
 		ui.say(res)
 	sync_phase()
@@ -132,9 +191,15 @@ func cameras():
 	ui.open("cctv")
 
 func interact():
-	if sim.s.phase=="car":
+	if pid() in sim.s.scene.hidden:
+		send("hide")
+	elif focus in ["door13","back13"] and sim.s.special and not sim.s.special.opened:
+		ui.open("thirteen")
+	elif focus=="back13":
+		send("door",13)
+	elif sim.s.phase=="car":
 		send("exit")
-	elif focus in ["guest","ledger","keys","stock"]:
+	elif focus in ["guest","ledger","keys","stock","mia","fuse"]:
 		ui.open(focus)
 	elif focus=="camera":
 		cam_index=0
@@ -153,6 +218,10 @@ func _unhandled_input(e):
 		if e.keycode==KEY_ESCAPE:
 			if ui.menu=="options":
 				ui.open(ui.prev)
+			elif ui.menu=="connecting":
+				reset()
+			elif ui.menu=="network":
+				ui.open("title")
 			elif ui.menu not in ["title","morning","final","ending"]:
 				if ui.menu=="cctv":
 					eyes.current=true
@@ -161,11 +230,18 @@ func _unhandled_input(e):
 		if e.keycode==KEY_TAB and ui.menu=="journal":
 			ui.open("")
 			return
+		if ui.menu=="cctv" and e.keycode==KEY_B:
+			send("bell")
+			eyes.current=true
+			return
 		if ui.menu=="cctv" and e.keycode==KEY_E:
 			cam_index+=1
 			cameras()
 			return
 		if not active or ui.menu!="":
+			return
+		if e.keycode==KEY_F8 and dev and net.mode!="client" and sim.s.phase=="night":
+			ui.open("developer")
 			return
 		match e.keycode:
 			KEY_E: interact()
@@ -183,12 +259,16 @@ func _unhandled_input(e):
 func _physics_process(dt):
 	if not active:
 		return
-	if ui.menu in ["pause","options"]:
+	if ui.menu in ["pause","options","developer"] and net.mode=="offline":
 		return
-	if ui.menu=="" and sim.s.phase!="car":
+	if ui.menu=="" and sim.s.phase!="car" and pid() not in sim.s.scene.hidden:
 		walk(dt)
+	else:
+		body.velocity=Vector3.ZERO
 	sim.people[pid()]={"pos":body.position,"yaw":body.rotation.y,"quiet":crouch,"moving":body.velocity.length()>0.5}
-	sim.tick(dt)
+	if net.mode!="client":
+		sim.tick(dt)
+	net.sync(dt)
 	sync_phase()
 	focus=world.point(eyes,sim.s) if ui.menu=="" and sim.s.phase!="car" else ""
 
@@ -213,12 +293,18 @@ func walk(dt):
 		body.position=Vector3(0,0.15,-7)
 
 func steps():
-	pass
+	var p=body.position
+	sound.play("cloth" if L.in_room(p) else ("wood" if p.z< -9 and absf(p.x)<10 else "gravel"),p+Vector3.UP*0.2)
 
 func _process(dt):
 	if ui.pane==null:
 		return
 	world.refresh(sim.s,dt,ui.opts)
+	net.render(dt)
+	if ui.menu!="cctv" and (net.mode=="offline" or pid()!=1):
+		world.effects.porter.visible=false
+	if pid() in sim.s.scene.hidden:
+		world.sky.ambient_light_energy=0.1
 	eyes.fov=ui.opts.fov
 	world.sky.ambient_light_energy=ui.opts.light*(0.39 if sim.s.outage else 0.65)
 	ui.update(sim.s,dt,focus)

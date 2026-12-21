@@ -13,6 +13,8 @@ var glow
 var sky
 var world_time=0.0
 var dirty
+var effects={}
+var extras={}
 var selected
 var hooks=[]
 var legends=[]
@@ -70,7 +72,7 @@ func grounds():
 		box(x,0.017,z,random.randf_range(0.35,2.4),0.008,random.randf_range(0.09,0.66),"424b59")
 	for s in [-1,1]:
 		box(s*21,2.2,6,0.3,4.6,50,"303439",true)
-		box(s*17,0.98,21.9,8,2,0.22,"5b4639",true)
+		box(s*16,0.98,21.9,6,2,0.22,"5b4639",true)
 		for j in range(8):
 			var z=4*j-10
 			box(s*11.05,1.53,z+1.94,0.125,3.06,0.14,"836b53",true)
@@ -79,12 +81,19 @@ func grounds():
 		box(s*10.68,3.16,4,0.08,0.13,32.42,"!da693d")
 		box(s*16,1.5,-12,6,3,0.15,"875341",true)
 		box(s*16,1.5,20,6,3,0.15,"875341",true)
-		box(s*19,1.5,4,0.16,3,32,"875341",true)
+		if s<0:
+			box(s*19,1.5,4,0.16,3,32,"875341",true)
+		else:
+			box(19,1.5,-3.34,0.16,3,17.32,"875341",true)
+			box(19,1.5,13.34,0.16,3,13.32,"875341",true)
+			box(19,2.68,6,0.16,0.64,1.4,"875341",true)
 		for z in [-9,0,9,18]:
 			box(s*11.8,2.93,z,0.28,0.08,1.3,"!ffd292")
 			lamps.append(lamp(Vector3(s*11.8,2.4,z),"ffad68",5.5,1.5))
 	box(0,1.5,34,45,3,0.25,"272e32",true)
-	box(0,1.55,-13.1,41,3.1,0.18,"4b3935",true).position.z=-17.12
+	box(0,1.55,-17.12,20.5,3.1,0.18,"4b3935",true)
+	box(-15.6,1.55,-16.9,10.6,3.1,0.18,"4b3935",true)
+	box(17,1.55,-16.9,8,3.1,0.18,"4b3935",true)
 	for i in range(165):
 		var x=random.randf_range(-38,38)
 		var z=random.randf_range(-32,42)
@@ -243,9 +252,88 @@ func build_room(n):
 	rooms[n]={"root":root,"dx":dx}
 
 func annex():
-	pass
+	# Loading ramp down to the abandoned east archive.
+	box(11.62,-1.62,-22,2.77,0.25,10.58,"676260",true).rotation.x=-atan(0.30)
+	for a in [10.26,12.97]:
+		box(a,-0.16,-21.5,0.16,6.4,11.3,"505251",true)
+	box(11.62,2.94,-21.5,2.85,0.28,11,"313235",true)
+	box(11.62,-3.15,-30.4,9,0.3,7,"434546",true)
+	box(11.62,0.16,-30.4,9,0.35,7,"414046",true)
+	for a in [7.17,16.07]:
+		box(a,-1.5,-30.4,0.2,3.3,7,"505251",true)
+	for a in [8.62,14.57]:
+		box(a,-1.5,-27.03,3.3,3.3,0.18,"505251",true)
+	box(11.62,-1.5,-33.8,9,3.3,0.2,"373338",true)
+	box(11.62,-1.84,-33.58,1.51,2.32,0.18,"752b28",true)
+	label("M",Vector3(11.62,-1.48,-33.46),0.38)
+	target("mia",Vector3(11.62,-1.58,-33.33),"Anklopfen","Knock")
+	box(8.15,-2.53,-31.25,1.58,0.94,3.4,"754839",true)
+	for j in range(6):
+		box(8.3,-2.01+j*0.058,-31.55,0.65,0.05,0.84,"c7b599").rotation.y=j*0.16
+	target("invoice",Vector3(8.3,-1.69,-31.55),"Rechnungen","Invoices")
+	for i in range(5):
+		box(15.36,-1.72,-28.3-i,0.92,2.56,0.95,"354649",true)
+		box(14.86,-1.35,-28.3-i,0.1,0.15,0.49,"bba675")
+	target("archive",Vector3(14.72,-1.35,-30.3),"Archiv","Archive")
+	lamp(Vector3(11.6,-0.8,-31.7),"ed6747",7,3)
+	lamp(Vector3(11.6,0.35,-21),"86b5bc",7,1.8)
+	signboard("EAST  /  B1",Vector3(11.58,2.57,-15.86),2.45,0.32,"f58a5a")
+	target("gate",Vector3(11.55,1.5,-15.73),"Ostflügel","East wing")
+	box(-9.81,1.71,-13.8,0.12,1.29,1.78,"704636")
+	box(-9.73,1.73,-13.8,0.08,1.09,1.57,"899489")
+	for i in range(2):
+		box(-9.66,1.54,-14.22+i*0.49,0.08,0.61,0.37,"573839")
+		box(-9.66,1.94,-14.22+i*0.49,0.08,0.28,0.28,"b99169")
+	target("photo",Vector3(-9.57,1.75,-13.7),"Familienfoto","Family photo")
+	box(-5.77,1.03,-15.4,0.54,0.14,0.37,"911f18")
+	target("book",Vector3(-5.77,1.02,-15.18),"Gästebuch","Register")
+	box(6.65,0.59,-9.77,3.29,1.18,0.67,"875341",true)
+	target("serve",Vector3(6.65,1.25,-10.07),"Crew versorgen","Serve crew")
+	label("CATERING",Vector3(6.65,0.85,-10.12),0.26,"ffda72",PI)
+	# Access corridor behind the east wing.
+	for z in [-6,2,10,18]:
+		box(19.86,2.91,z,0.34,0.12,1.3,"!f1bf79")
+	signboard("13   ›",Vector3(19.98,2.3,19.93),1.85,0.32)
+	target("back13",Vector3(19.24,1.43,6),"Hintertür 13","Back door 13")
 
 func dynamic():
+	effects.gate=group(Vector3(11.62,0,-15.94))
+	for i in range(11):
+		box(-1.28+i*0.255,1.19,0,0.085,2.38,0.1,"70645b",true,effects.gate)
+	effects.rear=box(19,1.19,6,0.22,2.38,1.39,"813638",true)
+	effects.walker=figure(4)
+	effects.walker.scale=Vector3(0.87,1.36,0.87)
+	box(0,1.63,0.18,0.41,0.13,0.06,"211922",false,effects.walker)
+	effects.porter=figure(5)
+	effects.porter.position=Vector3(0,0,-14.36)
+	effects.visitor=figure(0)
+	effects.visitor.position=Vector3(15,0,5.42)
+	effects.visitor.rotation.y=-PI/2
+	effects.photo=group(Vector3(-9.61,1.52,-13.23))
+	box(0,0,0,0.09,0.64,0.32,"191b1d",false,effects.photo)
+	box(0,0.43,0,0.09,0.28,0.26,"b78d68",false,effects.photo)
+	effects.trail=group(Vector3.ZERO)
+	for i in range(13):
+		box(0.19*(-1 if i%2 else 1),0.09,-12+i*0.53,0.19,0.012,0.34,"151b23",false,effects.trail)
+	effects.crew=group(Vector3(5,0,4))
+	box(0,1.55,0,2.6,2.57,7.44,"9b523a",false,effects.crew)
+	box(0,2.13,0,2.69,1.05,7.47,"151c28",false,effects.crew)
+	label("UNIT  02",Vector3(0,1.13,3.74),0.36,"ffd08d",0,effects.crew)
+	for k in ["shop","camera","parking","diner","maid","clerk","power"]:
+		extras[k]=group(Vector3.ZERO)
+	for i in range(6):
+		box(2.61+i*0.76,0.045,2.7,0.14,0.032,8,"d6aa59",false,extras.parking)
+		box(6+i*0.24,1.32,-9.77,0.18,0.24,0.18,"a84133",false,extras.diner)
+	for i in range(5):
+		box(3.21,0.36+i*0.33,-12.45,0.6,0.28,0.28,"a35c30",false,extras.shop)
+		box(3.21,0.36+i*0.33,-12.41,0.63,0.1,0.29,"e5c363",false,extras.shop)
+	for a in [-1,1]:
+		box(11.8*a,2.58,-8,0.43,0.31,0.69,"1f2121",false,extras.camera)
+	box(-8.04,0.53,-8.4,1.29,1.06,1.09,"a97a27",false,extras.power)
+	for k in ["maid","clerk"]:
+		var person=figure(2 if k=="maid" else 3)
+		person.reparent(extras[k])
+		person.position=Vector3(8.37,0,-13.83) if k=="maid" else Vector3(-2,0,-14.44)
 	first_car=car(L.START,"7c3531")
 	car_collider=box(1,0.56,20,1.91,1.1,4,"23252e",true)
 	car_collider.get_child(1).visible=false
@@ -297,6 +385,20 @@ void fragment(){ ALBEDO=vec3(0.49,0.59,0.68); ALPHA=0.39; }"""
 
 func refresh(s,dt,opts):
 	world_time+=dt
+	for k in extras:
+		extras[k].visible=k in s.up
+	effects.crew.visible=not s.job.is_empty()
+	effects.photo.visible=s.scene.get("minor_id",-1)==2 or s.day>=7
+	effects.trail.visible=s.scene.get("minor_id",-1)==1 and s.t<s.scene.fade
+	effects.gate.position.y=3 if s.scene.gate else 0
+	effects.rear.position.z=7.6 if s.doors.get(13,false) else 6.0
+	effects.visitor.visible=not s.special.is_empty() and not s.special.opened
+	effects.walker.visible=not s.threat.is_empty()
+	if s.threat:
+		effects.walker.position=s.threat.pos
+		effects.walker.rotation.y=s.threat.yaw
+		stride(effects.walker,world_time,true)
+	effects.porter.visible=s.incident=="porter" and s.scene.main and s.t<s.scene.end
 	var lit=s.phase not in ["car","dark"] and not s.outage
 	var flash=opts.flicker and sin(world_time*1.7)>0.88 and sin(world_time*47)>0.25
 	neon.modulate=Color("793333" if flash else "ff5245")
@@ -307,7 +409,7 @@ func refresh(s,dt,opts):
 		var r=rooms[n]
 		var state=s.rooms[n]
 		hooks[n-1].visible=state in ["free","dirty"] and not s.locked
-		r.plank.visible=state=="closed"
+		r.plank.visible=state=="closed" and not (n==13 and s.special)
 		r.mess.visible=state=="dirty"
 		r.bed.material_override=material("d6bea0" if "beds" in s.up else "a5674b")
 		r.light.visible=state!="closed" and lit and not (s.isolated and n>8)
