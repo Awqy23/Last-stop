@@ -28,10 +28,24 @@ var sound
 
 func _ready():
 	get_tree().auto_accept_quit=false
+	get_window().focus_entered.connect(_restore_capture)
 	sim.start()
 	add_child(world)
 	world.build()
-	dash=world.group(Vector3.ZERO,view)
+	# Keep the interior fixed to the car as the player turns their head.
+	dash=world.group(Vector3.ZERO)
+	world.box(0.31,0.42,0.31,1.98,0.09,2.13,"31292b",false,dash)
+	world.box(0.31,-0.73,0.29,1.96,0.72,2.28,"211f24",false,dash)
+	world.box(0.31,-0.40,1.10,1.89,0.51,0.30,"533632",false,dash)
+	world.box(0.31,-0.41,-1.02,1.85,0.08,0.75,"7c3531",false,dash)
+	for x in [-0.63,1.25]:
+		world.box(x,-0.50,0.34,0.08,0.62,1.97,"362c30",false,dash)
+		world.box(x,0.03,0.38,0.085,0.82,0.12,"25222a",false,dash)
+		world.box(x,0.03,1.21,0.12,0.82,0.25,"25222a",false,dash)
+		world.box(x,-0.17,0.33,0.12,0.04,1.92,"795247",false,dash)
+	for x in [0.0,0.78]:
+		world.box(x,-0.42,0.33,0.56,0.62,0.17,"543730",false,dash)
+		world.box(x,-0.025,0.35,0.37,0.25,0.14,"49302a",false,dash)
 	world.box(0,-0.405,-0.63,2.1,0.22,0.36,"27232a",false,dash)
 	for side in [-1,1]:
 		world.box(0.65*side,0.0,-0.64,0.059,0.99,0.05,"28292d",false,dash).rotation.z=side*0.25
@@ -185,8 +199,10 @@ func sync_phase():
 		pitch=-0.16
 	last_phase=phase
 	if phase=="car":
-		view.position=L.START+Vector3(-0.41,1.27,-1.21)
+		view.position=L.START+Vector3(-0.31,1.27,-0.52)
 		view.look_at(Vector3(0,1.67,-10))
+		dash.global_transform=view.global_transform
+		view.fov=ui.opts.fov
 		view.current=true
 	elif phase in ["morning","final","ending"]:
 		if phase=="ending":
@@ -251,11 +267,36 @@ func interact():
 	elif focus:
 		send(focus)
 
+func _restore_capture():
+	if active and ui.menu=="":
+		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func _input(e):
+	# Read motion before GUI dispatch. Menus and CCTV still own their input.
+	if not active or ui.menu!="":
+		return
+	if e is InputEventMouseButton and e.pressed:
+		_restore_capture()
+		return
+	if not e is InputEventMouseMotion or Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		return
+	var delta=e.screen_relative if e.screen_relative!=Vector2.ZERO else e.relative
+	var turn=delta*ui.opts.mouse*0.001
+	if sim.s.phase=="car":
+		view.rotation.y-=turn.x
+		view.rotation.x=clampf(view.rotation.x-turn.y,-1.52,1.52)
+	else:
+		body.rotate_y(-turn.x)
+		pitch=clampf(pitch-turn.y,-1.52,1.52)
+		eyes.rotation.x=pitch
+	get_viewport().set_input_as_handled()
+
 func _unhandled_input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_F11:
 			var win=get_window()
 			win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			_restore_capture.call_deferred()
 			return
 		if e.keycode==KEY_ESCAPE:
 			if ui.menu=="options":
@@ -289,14 +330,6 @@ func _unhandled_input(e):
 			KEY_E: interact()
 			KEY_F: torch.visible=not torch.visible
 			KEY_TAB: ui.open("journal")
-	if ui.menu!="" or not active:
-		return
-	if e is InputEventMouseButton and e.pressed:
-		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	if e is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and sim.s.phase!="car":
-		body.rotate_y(-e.relative.x*ui.opts.mouse*0.001)
-		pitch=clampf(pitch-e.relative.y*ui.opts.mouse*0.001,-1.52,1.52)
-		eyes.rotation.x=pitch
 
 func _physics_process(dt):
 	if not active:
@@ -357,6 +390,7 @@ func _process(dt):
 	if ui.menu!="cctv" and (net.mode=="offline" or pid()!=1):
 		world.effects.porter.visible=false
 	dash.visible=active and sim.s.phase=="car"
+	world.first_car.visible=not dash.visible
 	var item=sim.key(pid())
 	carried.visible=ui.menu==""
 	carried.get_child(0).visible=str(item)=="linen"

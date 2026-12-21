@@ -61,6 +61,7 @@ void fragment(){
 	toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	pane=Control.new()
 	pane.size=Vector2(1280,720)
+	pane.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(pane)
 	move_child(toast,-1)
 
@@ -152,6 +153,7 @@ func open(which):
 		prev=menu
 	menu=which
 	clear()
+	pane.visible=which!="" and which!="cctv"
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if which=="" else Input.MOUSE_MODE_VISIBLE
 	if which=="" or which=="cctv":
 		return

@@ -35,7 +35,7 @@ Das GitHub-Quellarchiv enthält das Projekt. Für die Entwicklung mit Godot 4.8 
 | Esc | Fenster schließen oder Pause |
 | F11 | Vollbild umschalten |
 
-Empfindlichkeit, FOV, Helligkeit, Lautstärke, Sprache, VHS, Wackeln und Flackern sind einstellbar. Nach Fokusverlust ins Spielfenster klicken. Die Maus bleibt im Spiel gefangen, bis ein Menü geöffnet wird.
+Empfindlichkeit, FOV, Helligkeit, Lautstärke, Sprache, VHS, Wackeln und Flackern sind einstellbar. Schon im Auto kannst du dich ohne gedrückte Maustaste umsehen. Beim Zurückwechseln ins Spiel wird die Maus wieder eingefangen. Falls der Zeiger sichtbar bleibt, einmal ins Spielfenster klicken. Die Maus bleibt im Spiel gefangen, bis ein Menü geöffnet wird.
 
 ### Koop
 
@@ -57,10 +57,11 @@ godot --headless -s tests/walk.gd
 godot --headless -s tests/incidents.gd
 godot --headless -s tests/campaign.gd
 bash tests/lan.sh
+godot --audio-driver Dummy -s tests/look.gd
 godot --audio-driver Dummy -s tests/scene.gd
 ```
 
-Der letzte Befehl benötigt eine grafische Sitzung und schreibt Prüfbilder nach `user://`. Für den LAN-Test ohne Bash in zwei Konsolen zuerst `godot --headless -s tests/lan.gd -- --host` und innerhalb von 20 Sekunden `godot --headless -s tests/lan.gd -- --client` starten.
+Die letzten beiden Befehle benötigen eine grafische Sitzung. Der Maustest schickt Bewegungen und Klicks durch das gesamte Fenster inklusive HUD. Der Szenentest schreibt Prüfbilder nach `user://`. Für den LAN-Test ohne Bash in zwei Konsolen zuerst `godot --headless -s tests/lan.gd -- --host` und innerhalb von 20 Sekunden `godot --headless -s tests/lan.gd -- --client` starten.
 
 Entwicklermodus mit `godot -- --dev` aktivieren. F8 öffnet während einer laufenden Nacht die Auswahl. Für den Doppelgänger zuerst Zimmer 01 belegen und die Schlange leeren. Der Entwicklermodus verwendet dieselben Slots wie das Spiel. Unter Windows liegen sie in `%APPDATA%\Godot\app_userdata\LAST STOP - The Motel`. Kampagne und Endlosmodus haben eigene Dateien und je eine Vorgängerversion.
 

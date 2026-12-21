@@ -2,6 +2,12 @@
 
 Stand 21. Dezember 2026. Godot 4.8.stable.official.6b1d9928d, GL Compatibility. Einstieg über `project.godot` oder die separat gelieferte Windows-ZIP. Der Git-Branch enthält den importierbaren Quellstand. Die kompilierten Dateien sind vom Repository ausgeschlossen.
 
+## Mausfix
+
+Die leere Menüfläche konnte Mausbewegungen vor der Spielsteuerung abfangen. Der alte Test rief die Eingabemethode direkt auf und übersprang die Oberfläche. Die neue Fassung verarbeitet die Maus vor der Oberfläche, blendet die leere Menüfläche im Spiel aus und lässt den Blick auch im Auto frei. Beim Wechsel zurück ins Fenster wird die Maus im laufenden Spiel wieder eingefangen.
+
+Der neue Test `tests/look.gd` schickt Mausbewegungen, Klicks und Tastendrücke über das Spielfenster. Sechs von neun Prüfungen schlugen mit der alten PCK fehl. Mit der neuen, aus der ZIP entpackten PCK bestanden alle neun unter Linux mit Xorg und Godot 4.8. Auch der grafische Szenentest mit der entpackten PCK und die übrigen Projektprüfungen einschließlich LAN liefen fehlerfrei. Die Tests simulieren Eingaben im Godot-Fenster. Ein nativer Windows-Test mit physischer Maus bleibt offen.
+
 ## Spielumfang
 
 - Begehbares 3D-Motel mit Parkplatz, West- und Ostzimmern, Rezeption, Büro, Wäscherei, Lager, Sicherungskasten, eigenem Zugang zu 13 und Keller mit Rampe.
@@ -30,11 +36,11 @@ Die Grafikprüfung nutzte Xorg und Mesa llvmpipe mit Dummy-Audio. Die Anzeige me
 
 ### Windows-Paket
 
-`LAST_STOP_Windows_x64.zip` enthält `LastStop.exe`, `LastStop.pck`, `START.txt` und `Godot-Lizenzen.txt`. Größe 37.491.979 Bytes. SHA-256 des ZIP-Archivs ist `688d736645e91459cb6ab315f4a08132276dcebd2044907580a73badfcfc5969`.
+`LAST_STOP_Windows_x64_Mausfix.zip` enthält `LastStop.exe`, `LastStop.pck`, `START.txt` und `Godot-Lizenzen.txt`. Größe 37.662.410 Bytes. SHA-256 des ZIP-Archivs ist `201f90c5fb2b5a370e2c31886e4505ba57bd9ab4948f7b011357d869015e9a86`.
 
 ## Offene Prüfungen und nächste Arbeit
 
-1. **Windows 11.** Die native EXE ist unsigniert und in dieser Linux-Umgebung nicht ausgeführt worden. Auf Windows entpacken und Start, Mausfang nach Alt-Tab, F11, DPI-Skalierung und Leistung auf integrierter Grafik prüfen. Den Ton mit Kopfhörern auf Balance, Entfernung, Wanddämpfung und Richtung prüfen. Der Export gelang lokal, daher war kein Ersatz-Workflow nötig.
+1. **Windows 11.** Die neue ZIP kombiniert die unveränderte Godot-4.8-EXE mit der frisch exportierten PCK. Die native EXE ist unsigniert und in dieser Linux-Umgebung nicht ausgeführt worden. Auf Windows entpacken und Start, Mausfang nach Alt-Tab, F11, DPI-Skalierung und Leistung auf integrierter Grafik prüfen. Den Ton mit Kopfhörern auf Balance, Entfernung, Wanddämpfung und Richtung prüfen. Der Export gelang lokal, daher war kein Ersatz-Workflow nötig.
 2. **Längerer Spieltest.** Eine manuell durchgespielte Kampagne und ein Balancing mit echten Spielzeiten fehlen. Die Kostenwege sind automatisiert. Bei der nächsten Runde vor allem die Übergänge an Tag 3–4 sowie die Laufwege während der zweiten Filmcrew stoppen. Schlafen bis morgens ist bei offenen Kernentscheidungen gesperrt.
 3. **Koop.** Drei bis vier Geräte, fremde Netzwerke, Latenz, Paketverlust und der späte Beitritt ins Finale sind offen. Die direkte Verbindung ist für vertrauenswürdige Mitspieler vorgesehen. Es gibt keine Hostmigration. Die Figurenposition kommt vom Client, Geld, Inventar und Belegung entscheidet der Host. Bei größeren Sitzungen die Größe der regelmäßig versendeten Zustandskopien messen.
 4. **Inszenierung.** Telefonate, Mias Stimme und Gespräche sind über Text, Geräusche und die komponierte Spieluhr erzählt. Gesprochene Dialogaufnahmen fehlen. Die Schlussbilder sind kurze 3D-Tableaus mit Text. Die Mitarbeitenden arbeiten über Zeitregeln und stehen als Figuren an ihren Stationen. Die Filmcrew hat gemeinsame Buchungen und vorgegebene Wege. Fahrzeuge und Gäste können sich optisch überschneiden. Der Wanderer arbeitet mit Sichtprüfung und Wegpunkten und kann an Hindernissen hängen bleiben. Für die nächste Ausbaustufe zuerst die Routen in `guests.gd` und `events.gd` im Stresstest prüfen.

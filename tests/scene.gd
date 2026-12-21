@@ -37,7 +37,9 @@ func run():
 	var e=InputEventMouseMotion.new()
 	e.relative=Vector2(7600,390)
 	var yaw=game.body.rotation.y
-	game._unhandled_input(e)
+	e.position=root.get_visible_rect().get_center()
+	e.screen_relative=e.relative
+	root.push_input(e,true)
 	if visual:
 		check(abs(game.body.rotation.y-yaw)>0.1 and game.pitch<0 and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"mouse")
 	pose(Vector3(0,0.07,6),Vector3(0,1.8,-8))
