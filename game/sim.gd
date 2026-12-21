@@ -74,6 +74,8 @@ func occupant(n):
 
 func spawn(clone=false):
 	var g=G.make(s.count,s.day,E.budget(s))
+	if s.special and not s.special.opened:
+		g.duration=mini(g.duration,400)
 	if clone:
 		var orig=occupant(1)
 		if orig.is_empty():
@@ -81,8 +83,8 @@ func spawn(clone=false):
 		for k in ["name","bag","look"]:
 			g[k]=orig[k]
 		g.clone=true
-		g.pos=Vector3(0,0,-8)
-		g.route=[L.DESK]
+		g.pos=L.hall(1)
+		g.route=[Vector3(-10.5,0,-7.6),Vector3(0,0,-7.6),L.DESK]
 		g.state="walk"
 	s.guests.append(g)
 	s.count+=1
@@ -109,6 +111,11 @@ func tick(dt):
 		var effect=G.move(g,dt)
 		if effect=="bell":
 			ring("bell")
+		if g.state=="to_room" and g.pos.distance_to(Vector3(2.53,0,-12.1))<0.24 and not g.served and s.goods>0:
+			g.served=true
+			s.goods-=1
+			E.book(s,32)
+			ring("keys")
 		if effect=="arrived":
 			s.doors[g.room]=false
 		if g.state=="wait":
@@ -151,6 +158,8 @@ func command(action,id=1,arg=0):
 	if action=="phone" and s.phase=="call":
 		s.phase="night"
 		s.phone=""
+		s.archive.append("Mit 19 erbst du Papas Motel. Mia ist seit drei Wochen weg. Das Band trägt das heutige Datum.|At 19 you inherit Dad’s motel. Mia vanished three weeks ago. The tape is dated today.")
+		s.archive.append("Mia / »Ich höre die Gäste unter dem Ostflügel. Er klingt wie Papa.«|Mia / “I hear the guests under the east wing. He sounds like Dad.”")
 		logline("Papa? »Mia lebt. 14 Tage. 500.000 € in bar.« [Spieluhr • • —]|Dad? “Mia lives. 14 days. €500,000 cash.” [Music box • • —]")
 		ring("song")
 		spawn()
@@ -164,6 +173,8 @@ func command(action,id=1,arg=0):
 		return "Nicht verfügbar|Unavailable"
 	if s.phase!="night":
 		return ""
+	if action=="light":
+		return "Licht an|Lights on"
 	if action=="door" and arg==13 and s.special and not s.special.opened:
 		return "13 / Verriegelt|13 / Sealed"
 	var event=H.action(self,action,id,arg)
@@ -241,6 +252,8 @@ func command(action,id=1,arg=0):
 		s.bags.erase(id)
 		E.rating(s,0.04)
 		return "Frisch bezogen|Fresh sheets"
+	if action=="take" and arg==13 and s.special:
+		return "13 ist für den Nachtgast reserviert.|13 is reserved for the night guest."
 	if action=="take" and str(item)=="" and not s.locked and arg in range(1,17) and s.rooms[arg]=="free":
 		s.bags[id]=arg
 		s.rooms[arg]="held"
@@ -267,7 +280,7 @@ func command(action,id=1,arg=0):
 			ring("keys")
 			return OKAY
 		if action=="give" and arg==w.id and w.paid and item is int and s.rooms[item]=="held":
-			G.assign(w,item)
+			G.assign(w,item,"shop" in s.up and s.goods>0)
 			s.rooms[item]="full"
 			s.bags.erase(id)
 			E.rating(s,0.17-minf(0.37,w.wait/350.0)-0.02*s.rate)
@@ -317,6 +330,8 @@ func settle():
 		release(id)
 	E.book(s,-E.upkeep(s))
 	s.summary="%d €   +%d €   −%d €"%[s.cash,s.income,s.cost]
+	if s.day==1 and not s.flags.get("safe",false) and s.archive and s.archive[-1].contains("Niemand"):
+		logline("Gästebuch geändert. Der alte Name ist verschwunden.|Register altered. The old name has vanished.")
 	s.phase="final" if s.day>=14 and not s.loop else "morning"
 	s.rng=rng.state
 	checkpoint.emit()
@@ -330,7 +345,7 @@ func next_day():
 	s.cash+=s.reserve
 	s.reserve=0
 	s.count=0
-	s.next=2.0
+	s.next=42.0 if s.day>=4 else 2.0
 	s.phone=""
 	s.guests.clear()
 	s.doors.clear()
@@ -363,10 +378,13 @@ func business(dt):
 			s.scene.clean=s.t+9
 	var g=waiting()
 	if g.get("state")=="wait" and not g.clone:
-		if "clerk" in s.up and g.wait>=6 and not s.locked and "free" in s.rooms and g.budget>=E.room_rate(s) and not g.checked:
+		var free=s.rooms.find("free")
+		if free==13 and s.special:
+			free=s.rooms.find("free",14)
+		if free>0 and "clerk" in s.up and g.wait>=6 and not s.locked and "free" in s.rooms and g.budget>=E.room_rate(s) and not g.checked:
 			command("inspect",-1,g.id)
 			command("pay",-1,g.id)
-			command("take",-1,s.rooms.find("free"))
+			command("take",-1,free)
 			command("give",-1,g.id)
 		elif g.wait>165 and s.day>1:
 			evict(g)
@@ -375,9 +393,8 @@ func business(dt):
 	for p in s.guests:
 		if p.state=="stay" and not p.served:
 			p.served=true
-			if "shop" in s.up and s.goods>0:
-				s.goods-=1
-				E.book(s,32)
+		if p.state=="stay" and not p.has("called"):
+			p.called=true
 			if p.id==1 and s.day>1:
 				s.complaint=p.room
 				logline("Zimmer %02d / Beschwerde am Telefon.|Room %02d / Complaint on the phone."%[p.room,p.room])

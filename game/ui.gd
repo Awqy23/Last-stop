@@ -22,6 +22,7 @@ var prev=""
 var column
 var tape
 var ip
+var meter_readout
 var selected_guest=-1
 var opts={"en":false,"mouse":2.5,"fov":75,"volume":75,"light":1.0,"flicker":true,"vhs":true,"shake":true}
 
@@ -145,6 +146,8 @@ func clear():
 		c.queue_free()
 
 func open(which):
+	if which in ["title","pause","morning","final","ending"]:
+		timer=0.0
 	if menu!=which:
 		prev=menu
 	menu=which
@@ -153,9 +156,9 @@ func open(which):
 	if which=="" or which=="cctv":
 		return
 	var title=which=="title"
-	var x=722 if title else 283
-	var w=497 if title else 714
-	if not title:
+	var x=722 if title or which=="ending" else 283
+	var w=497 if title or which=="ending" else 714
+	if not title and which!="ending":
 		rect(0,0,1280,720,"05091091")
 	rect(x,37,w,646,"11191bf4")
 	rect(x,37,w,5,"d65338")
@@ -192,7 +195,7 @@ func open(which):
 					button("Endlos fortsetzen|Resume endless",game.resume_save.bind(true))
 			extra(which)
 			button("Einstellungen|Settings",open.bind("options"))
-			button("Beenden|Quit",game.get_tree().quit)
+			button("Beenden|Quit",game.shutdown)
 			line("Kopfhörer empfohlen  /  F11 Vollbild|Headphones recommended  /  F11 Fullscreen",15,MUTED)
 		"pause":
 			line("Pause|Pause",38)
@@ -225,6 +228,7 @@ func open(which):
 			line(t("Beweise  |Evidence  ")+str(s.clue.size())+"   /   3",17,MUTED)
 			if s.loop:
 				line(t("Nachtregel  |Night rule  ")+s.incident,17,RED)
+			line(t("Preise, Verträge und Abrechnung im Kassenbuch. Ab Nacht 4 brauchen Filmteams einen Busplatz und 5 freie Zimmer.|Rates, contracts and settlement are in the ledger. From night 4 film crews need a bus bay and 5 available rooms."),17,MUTED)
 			line("Wäsche %d   /   Waren %d   /   ★ %.2f|Sheets %d   /   Goods %d   /   ★ %.2f"%[s.linen,s.goods,s.stars,s.linen,s.goods,s.stars])
 			line("West 01–08     •     Ost 09–16     •     Büro links     •     Wäsche rechts|West 01–08   •   East 09–16   •   Office left   •   Laundry right",16,MUTED)
 			for g in s.guests:
@@ -240,6 +244,8 @@ func open(which):
 			selected_guest=g.id
 			line("MELDESCHEIN    /    %03d|CHECK-IN    /    %03d"%[g.id+1,g.id+1],18,AMBER)
 			line(g.name,34)
+			if g.checked:
+				line("Buchung 01 bereits eingelöst|Reservation 01 already claimed" if g.clone else "Buchung bestätigt   ✓|Reservation confirmed   ✓",17,AMBER)
 			line(t("Gepäck   |Bag   ")+t(G.BAGS[g.bag])+"     •     "+str(g.budget)+" €    /    "+str(g.duration)+" s")
 			line(t("Zimmerpreis   |Room rate   ")+str(E.room_rate(s))+" €")
 			if not g.checked:
@@ -262,15 +268,16 @@ func open(which):
 			for i in range(1,17):
 				if i%4==1:
 					r=row()
-				var st=s.rooms[i]
+				var st="held" if i==13 and s.special else s.rooms[i]
 				var status=t({"free":"frei|free","held":"reserv.|held","full":"belegt|taken","dirty":"putzen|dirty","closed":"zu|shut","broken":"defekt|repair"}[st])
 				var b=act("%02d   %s"%[i,status],"take",i,st=="free",r)
-				b.disabled=st!="free" or s.locked
+				b.disabled=st!="free" or s.locked or (i==13 and not s.special.is_empty())
 			act("Ablegen|Put back","return")
 			if s.scene.has("stolen"):
 				act("Eintrag ∅ löschen|Clear entry ∅","audit")
 		"stock":
 			line("Lager|Store",32)
+			line(t("Wäsche   |Linen   ")+str(s.linen)+"     •     "+t("Waren   |Goods   ")+str(s.goods)+"      /      "+str(s.cash)+" €",21,AMBER)
 			act("+10  Wäsche     −20 €|+10  Linen     −20 €","sheets")
 			act("+10  Waren     −32 €|+10  Goods     −32 €","stock")
 			act("Ablegen|Put back","return")
@@ -285,8 +292,12 @@ func open(which):
 					act("Bis zum Morgen abrechnen|Close the night","skip",0,true)
 			else:
 				line(t("Noch %d Nächte|%d nights left"%[max(0,14-s.day),max(0,14-s.day)]),17,MUTED)
-				if s.archive:
+				if s.archive and s.archive[-1].contains("→"):
 					line(s.archive[-1],17,RED)
+				elif s.day<4:
+					line("Tipp für Tag 4   /   Busplatz + 5 freie Zimmer für Filmteams|Day 4 tip   /   Bus bay + 5 free rooms for film crews",17,AMBER)
+				else:
+					line(t("Nachtschicht   /   Laufende Kosten   |Night shift   /   Operating cost   ")+str(E.upkeep(s))+" €",17,AMBER)
 				var r
 				var j=0
 				for k in E.COST:
@@ -321,7 +332,7 @@ func extra(which):
 					line("Dinerbonus für 1 Ware pro Zimmer. Beim Sonderdreh ist die Lieferung Pflicht, sonst 25 % Strafe statt Honorar.|Diner bonus for 1 item per suite. Risk shoots require delivery or incur a 25% penalty and no fee.",16,RED)
 		"fuse":
 			line("Stromzähler|Power meter",33)
-			line("%.1f kWh    /    "%s.meter+t("Ost getrennt|East isolated" if s.isolated else "Ost aktiv|East online"),22,AMBER)
+			meter_readout=line("%.1f kWh    /    "%s.meter+t("Ost getrennt|East isolated" if s.isolated else "Ost aktiv|East online"),22,AMBER)
 			act("Ostkreis trennen|Isolate east circuit","isolate")
 			act("Hauptschalter zurücksetzen|Reset mains","reset")
 		"thirteen":
@@ -342,8 +353,8 @@ func extra(which):
 			act("Gäste evakuieren und fliehen|Evacuate the guests and flee","choose","evac")
 			act("Die Frist verstreichen lassen|Let the deadline pass","choose","late")
 		"ending":
-			line("E N D E   /   14",24,RED)
-			line(H.ENDINGS[s.ending],32)
+			line("E N D E   /   14|E N D   /   14",24,RED)
+			line(H.ENDINGS[s.ending],27)
 			button("Hauptmenü   •   Endlosmodus|Title   •   Endless mode",game.reset,true)
 		_:
 			extensions(which)
@@ -416,17 +427,23 @@ func objective(s):
 			return "Schlüsselbrett hinter dem Tresen|Key board behind the desk"
 		return "Gast am Tresen ansprechen|Talk to the guest at the desk"
 	if s.job:
+		if not s.job.done and (s.job.risk or "diner" in s.up):
+			return t("Crew versorgen  /  Waren  |Serve crew  /  Stock  ")+"%d / %d    •    %d s"%[s.goods,s.job.rooms.size(),ceili(s.job.end-s.t)]
 		return ("✓ " if s.job.done else t("Wäschetheke   /   Crew beliefern   |Laundry counter   /   Serve crew   "))+str(maxi(0,ceili(s.job.end-s.t)))+" s"
 	if s.scene.has("stolen"):
 		return "Falschen Eintrag am Brett prüfen|Audit the rack for false entries"
 	if game.sim.can_skip():
 		return "Kassenbuch   /   Schicht abschließen|Ledger   /   Close the shift"
+	if s.day>=4 and not s.flags.get("stop") and s.count==0:
+		return "Kassenbuch   /   Anreise schließen für Filmteams|Ledger   /   Stop arrivals to host crews"
 	if s.day>1:
 		return ("✓ " if s.flags.get("task") else "◇ ")+t(H.TASKS[mini(s.day-1,13)])
 	return "Tab    Nachtbuch   /   Auf den nächsten Anruf warten|Tab    Log   /   Wait for the next call"
 
 func update(s,dt,target):
 	timer-=dt
+	if menu=="fuse" and is_instance_valid(meter_readout):
+		meter_readout.text="%.1f kWh    /    "%s.meter+t("Ost getrennt|East isolated" if s.isolated else "Ost aktiv|East online")
 	toast.visible=timer>0 and menu in ["","cctv","guest","ledger","keys","stock","title"]
 	tape.visible=opts.vhs
 	for l in [stats,hint,use,hand,dot]:

@@ -50,8 +50,13 @@ func trade():
 		if "free" not in s.rooms:
 			clean()
 		if "free" not in s.rooms:
-			wait_sec(65)
+			for j in range(26):
+				if "dirty" in s.rooms or not sim.waiting():
+					break
+				wait_sec(5)
 			clean()
+		if g.state!="wait" or "free" not in s.rooms:
+			continue
 		go("inspect",g.id)
 		wait_sec(3)
 		go("pay",g.id)
@@ -93,12 +98,15 @@ func play(risk,miss,verbose):
 			go("deny",2)
 		elif d<=3:
 			if d==2:
-				sim.people[1]={"pos":S.L.DESK,"quiet":false,"moving":false}
 				go("rate")
 				go("tape")
 			clean()
+			if d==2:
+				sim.people[1]={"pos":S.L.DESK,"quiet":false,"moving":false}
 			if d==3:
+				wait_sec(12)
 				go("isolate")
+				wait_sec(7)
 				go("phone")
 			trade()
 			if d==3:
@@ -111,11 +119,14 @@ func play(risk,miss,verbose):
 			clean()
 			wait_sec(76)
 			if d>=8:
+				wait_sec(12)
 				go("gate")
+				wait_sec(9)
 				go("invoice")
 			if d==7:
 				go("photo")
 			if d==12:
+				wait_sec(6)
 				go("mia")
 			for block in range(2):
 				if block==1 and d>=15-miss:
@@ -134,6 +145,8 @@ func play(risk,miss,verbose):
 				if s.incident=="power":
 					go("isolate")
 					go("phone")
+		if d>=4:
+			check(s.flags.get("waves",0)==(1 if d>=15-miss else 2),"bookings day "+str(d))
 		wait_sec(720)
 		if verbose:
 			print("%02d  available=%d  reserve=%d  rating=%.2f  blocks=%d  costs=%d"%[d,s.cash,s.reserve,s.stars,s.flags.get("waves",0),s.cost])
@@ -154,6 +167,10 @@ func _initialize():
 	for x in [0,1,2,3]:
 		var val=play(false,x,x==0)
 		print("Regular missed ",x," => ",val)
+		if x==0:
+			check(val>=500000,"standard path")
+		if x==2:
+			check(val<500000 and val>=480000,"near miss")
 	var high=play(true,0,false)
 	print("Risk => ",high)
 	var data=sim.s.duplicate(true)

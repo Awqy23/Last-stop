@@ -54,6 +54,9 @@ func build():
 	for n in range(1,17):
 		build_room(n)
 	annex()
+	for room in rooms.values():
+		for panel in room.curtain.get_children():
+			panel.set_meta("mutable",true)
 	bake(find_children("*","MeshInstance3D",true,false))
 	dynamic()
 	make_rain()
@@ -228,8 +231,9 @@ func build_room(n):
 	box(0.84*a,2.7,0,2.32,0.6,0.18,"875341",true,root)
 	for j in [-1,0,1]:
 		box((0.84+1.08*j)*a,1.7,0,0.12,1.44,0.17,"523432",true,root)
+	var curtain=group(Vector3.ZERO,root)
 	for j in range(6):
-		box((0.2+j*0.29)*a,1.72,-0.11,0.224,1.47,0.04,"!ac6743" if j%2==0 else "!d48c58",false,root)
+		box((0.2+j*0.29)*a,1.72,-0.11,0.224,1.47,0.04,"!ac6743" if j%2==0 else "!d48c58",false,curtain)
 	label("%02d"%n,Vector3(dx,2.68,0.114),0.31,"ffe3a2",0,root)
 	box(dx,2.95,0.21,0.61,0.06,0.3,"!ffd18c",false,root)
 	box(0.85*a,0.27,-4.21,1.65,0.54,2.85,"49302a",true,root)
@@ -246,10 +250,22 @@ func build_room(n):
 	box(1.1*a,0.45,-0.79,1.48,0.9,0.93,"694832",true,root)
 	box(1.28*a,1.28,-0.77,0.81,0.74,0.56,"2c2a2a",false,root)
 	box(1.28*a,1.32,-1.06,0.71,0.54,0.05,"151821",false,root)
+	# Small traces of former occupants.
+	var stain=group(Vector3(-1.89*a,1.49,-3.78),root)
+	for j in range(4):
+		box(0,0.12*j,-0.13*j,0.016,0.035,0.1+n%4*0.03,"64483d",false,stain).rotation.x=0.36
+	if n%3==1:
+		for i in range(3):
+			box(-0.74*a,0.695+i*0.05,-4.87,0.26,0.045,0.29,"95342d" if i%2 else "6b7261",false,root).rotation.y=0.29*i
+	elif n%3==2:
+		box(1.05*a,0.16,-2.14,0.72,0.23,0.51,"504746",false,root).rotation.y=0.26
+	else:
+		box(-1.02*a,0.13,-4.0,0.29,0.21,0.31,"5d3b28",false,root)
+		box(-1.32*a,0.13,-4.25,0.29,0.21,0.31,"5d3b28",false,root)
 	box(0.64*a,1.05,-0.9,0.16,0.3,0.16,["efe0c2","a7432f","688566"][n%3],false,root)
 	target("door"+str(n),L.door(n)+Vector3(0,1.42,0),"Tür %02d"%n,"Door %02d"%n)
 	target("bed"+str(n),Vector3(a*16.72,0.8,z+0.66),"Bett %02d"%n,"Bed %02d"%n)
-	rooms[n]={"root":root,"dx":dx}
+	rooms[n]={"root":root,"dx":dx,"curtain":curtain}
 
 func annex():
 	# Loading ramp down to the abandoned east archive.
@@ -297,6 +313,18 @@ func annex():
 	target("back13",Vector3(19.24,1.43,6),"Hintertür 13","Back door 13")
 
 func dynamic():
+	effects.ending=group(Vector3.ZERO)
+	effects.road=car(Vector3(38,0,26.5),"565049")
+	effects.road.rotation.y=PI/2
+	effects.bus_light=lamp(Vector3(4.2,2.1,8.35),"f63919",4,1.1)
+	effects.ending.visible=false
+	effects.staff=[]
+	for i in range(15):
+		var actor=figure(i+1,i%5)
+		effects.staff.append(actor)
+	effects.reception_copy=figure(0,0)
+	effects.reception_copy.position=L.hall(1)
+	effects.reception_copy.rotation.y=-PI/2
 	effects.gate=group(Vector3(11.62,0,-15.94))
 	for i in range(11):
 		box(-1.28+i*0.255,1.19,0,0.085,2.38,0.1,"70645b",true,effects.gate)
@@ -387,33 +415,79 @@ func refresh(s,dt,opts):
 	world_time+=dt
 	for k in extras:
 		extras[k].visible=k in s.up
-	effects.crew.visible=not s.job.is_empty()
+	effects.crew.visible=not s.job.is_empty() or s.ending=="evac"
+	effects.bus_light.visible=effects.crew.visible
+	effects.road.visible=s.scene.get("minor_id",-1)==3 and s.t<s.scene.fade
+	if effects.road.visible:
+		effects.road.position.x=34-(24-s.scene.fade+s.t)*11.8
+	effects.ending.visible=s.phase=="ending"
+	effects.reception_copy.visible=s.phone=="copy" and s.day==1
+	for i in range(effects.staff.size()):
+		var member=effects.staff[i]
+		member.visible=not s.job.is_empty() and i<s.job.rooms.size()
+		if not member.visible:
+			continue
+		var n=s.job.rooms[i]
+		var ttl=s.job.end-s.t
+		var elapsed=minf(144-ttl-i*0.68,ttl)
+		var path=[Vector3(3.21,0,4.3),Vector3(1.65,0,-5),Vector3(10.44*L.side(n),0,-5),Vector3(10.44*L.side(n),0,L.hall(n).z),L.room(n)]
+		var meters=maxf(0,elapsed*2.35)
+		member.visible=elapsed>=0
+		member.position=path[0]
+		for j in range(1,path.size()):
+			var offset=path[j]-member.position
+			member.position=member.position.move_toward(path[j],meters)
+			member.rotation.y=atan2(offset.x,offset.z)+(PI if ttl<35 else 0.0)
+			meters-=offset.length()
+			if meters<=0:
+				break
+		stride(member,world_time+i,meters<=0)
+		if meters>0:
+			member.rotation.y=-PI/2*L.side(n)
 	effects.photo.visible=s.scene.get("minor_id",-1)==2 or s.day>=7
 	effects.trail.visible=s.scene.get("minor_id",-1)==1 and s.t<s.scene.fade
 	effects.gate.position.y=3 if s.scene.gate else 0
 	effects.rear.position.z=7.6 if s.doors.get(13,false) else 6.0
 	effects.visitor.visible=not s.special.is_empty() and not s.special.opened
-	effects.walker.visible=not s.threat.is_empty()
+	effects.walker.visible=not s.threat.is_empty() and s.phase=="night"
 	if s.threat:
 		effects.walker.position=s.threat.pos
 		effects.walker.rotation.y=s.threat.yaw
 		stride(effects.walker,world_time,true)
 	effects.porter.visible=s.incident=="porter" and s.scene.main and s.t<s.scene.end
+	if s.phase=="ending":
+		effects.visitor.visible=false
 	var lit=s.phase not in ["car","dark"] and not s.outage
 	var flash=opts.flicker and sin(world_time*1.7)>0.88 and sin(world_time*47)>0.25
 	neon.modulate=Color("793333" if flash else "ff5245")
 	glow.light_energy=0.6 if flash else 4.8
 	for light in lamps:
-		light.visible=lit
+		light.visible=lit and not (s.isolated and light.position.x>10)
+		if opts.flicker and s.incident=="power" and s.scene.main and not s.isolated and s.meter<98:
+			light.light_energy=1.25+0.48*sin(world_time*21)
+		else:
+			if not light.has_meta("normal"):
+				light.set_meta("normal",light.light_energy)
+			light.light_energy=light.get_meta("normal")
 	for n in rooms:
 		var r=rooms[n]
 		var state=s.rooms[n]
-		hooks[n-1].visible=state in ["free","dirty"] and not s.locked
+		hooks[n-1].visible=state in ["free","dirty"] and not s.locked and not (n==13 and s.special)
 		r.plank.visible=state=="closed" and not (n==13 and s.special)
-		r.mess.visible=state=="dirty"
+		r.mess.visible=state in ["dirty","broken"]
+		if s.scene.get("minor_id",-1)==7 and n==s.scene.get("minor_room") and s.t<s.scene.fade:
+			r.curtain.position.x=0.34*sin(world_time*4)
+		else:
+			r.curtain.position.x=0
 		r.bed.material_override=material("d6bea0" if "beds" in s.up else "a5674b")
+		r.bed.rotation.z=0.18 if state=="broken" else 0.0
+		r.bed.position.y=0.59 if state=="broken" else 0.74
 		r.light.visible=state!="closed" and lit and not (s.isolated and n>8)
 		var open=s.doors.get(n,false)
+		if s.job and n in s.job.rooms:
+			var member=effects.staff[s.job.rooms.find(n)]
+			if member.position.distance_to(L.door(n))<1.78:
+				open=true
 		for g in s.guests:
 			if g.room==n and g.state in ["to_room","leaving"] and g.pos.distance_to(L.door(n))<2.1:
 				open=true
@@ -421,7 +495,7 @@ func refresh(s,dt,opts):
 	var live=[]
 	targets.erase("guest")
 	for g in s.guests:
-		if g.state=="gone":
+		if g.state=="gone" or s.phase=="ending":
 			continue
 		live.append(g.id)
 		if not actors.has(g.id):
@@ -447,6 +521,8 @@ func point(cam,s):
 	var key=""
 	var eye=cam.global_position
 	for id in targets:
+		if s.phase=="night" and id=="light":
+			continue
 		if s.phase=="dark" and id!="light":
 			continue
 		if s.phase=="call" and id!="phone":
@@ -465,3 +541,40 @@ func point(cam,s):
 		best=score
 		key=id
 	return key
+
+func ending_scene(ending,cam):
+	var root=effects.ending
+	for node in root.get_children():
+		node.queue_free()
+	cam.current=true
+	cam.fov=64
+	match ending:
+		"home","paid":
+			var mia=figure(7)
+			mia.reparent(root)
+			mia.position=Vector3(2.78,0,20.33)
+			mia.rotation.y=0.43
+			lamp(Vector3(2.4,1.8,21.8),"ffa975" if ending=="home" else "df4835",6,2.4,root)
+			cam.position=Vector3(4.5,1.68,24.38)
+			cam.look_at(Vector3(3.75,1.36,20))
+			if ending=="home":
+				for i in range(8):
+					box(2.1,0.12+i*0.05,21.25,0.39-i*0.03,0.14,0.26,"!ff9036" if i%2 else "!f74723",false,root).rotation.y=i
+		"evac":
+			for i in range(4):
+				var t=figure(i,i)
+				t.reparent(root)
+				t.position=Vector3(1.13+i*0.76,0,6.12+i*0.44)
+				t.rotation.y=2.2
+			cam.position=Vector3(-1.5,2.32,12.2)
+			cam.look_at(Vector3(5.36,1.38,6.2))
+		"owner":
+			var t=figure(5)
+			t.reparent(root)
+			t.position=Vector3(-0.2,0,-14.05)
+			cam.position=Vector3(0,1.65,-10.65)
+			cam.look_at(Vector3(1.05,1.53,-14.05))
+		"late":
+			cam.position=Vector3(10.47,1.58,4.84)
+			cam.look_at(Vector3(13.45,1.59,6.84))
+			lamp(Vector3(11.45,2,5.1),"a90f10",4,5,root)

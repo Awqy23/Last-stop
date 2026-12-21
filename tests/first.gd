@@ -41,7 +41,7 @@ func _initialize():
 	advance(16)
 	check(sim.s.phone=="copy","call")
 	go("phone")
-	advance(5)
+	advance(10)
 	go("inspect",2)
 	go("deny",2)
 	check(sim.can_skip() and sim.s.flags.has("safe"),"copy")

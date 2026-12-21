@@ -53,4 +53,6 @@ func run():
 		game.net.stop()
 		await create_timer(0.2).timeout
 	print("LAN ", "host" if host else "client"," / failures: ",failed)
+	game.sound.drain()
+	await create_timer(0.19).timeout
 	quit(failed)

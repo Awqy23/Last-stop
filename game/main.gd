@@ -11,6 +11,9 @@ var body=CharacterBody3D.new()
 var eyes=Camera3D.new()
 var view=Camera3D.new()
 var torch=SpotLight3D.new()
+var carried
+var dash
+var end_time=-1.0
 var cam_index=0
 var active=false
 var focus=""
@@ -24,9 +27,31 @@ var dev=false
 var sound
 
 func _ready():
+	get_tree().auto_accept_quit=false
 	sim.start()
 	add_child(world)
 	world.build()
+	dash=world.group(Vector3.ZERO,view)
+	world.box(0,-0.405,-0.63,2.1,0.22,0.36,"27232a",false,dash)
+	for side in [-1,1]:
+		world.box(0.65*side,0.0,-0.64,0.059,0.99,0.05,"28292d",false,dash).rotation.z=side*0.25
+	world.box(0,0.213,-0.42,0.23,0.058,0.035,"1e222b",false,dash)
+	world.box(0,0.215,-0.399,0.211,0.043,0.004,"475667",false,dash)
+	for i in range(13):
+		var angle=i*TAU/13
+		world.box(-0.15+cos(angle)*0.141,-0.34+sin(angle)*0.143,-0.45,0.041,0.083,0.04,"18191d",false,dash).rotation.z=angle
+	for i in range(12):
+		world.box(0.11+i*0.018,-0.287,-0.52,0.01,0.018,0.008,"!e58452",false,dash)
+	world.label("22:00",Vector3(0.223,-0.327,-0.432),0.032,"ed884c",0,dash)
+	carried=world.group(Vector3.ZERO,eyes)
+	var blanket=world.group(Vector3(0.28,-0.28,-0.45),carried)
+	for i in range(3):
+		world.box(0,0.032*i,0,0.36,0.031,0.26,"dad0bc",false,blanket)
+	var key=world.group(Vector3(0.22,-0.15,-0.31),carried)
+	world.box(0,-0.04,0,0.051,0.091,0.018,"ba4130",false,key)
+	world.box(0,0.019,0,0.011,0.068,0.013,"!e9bb78",false,key)
+	world.box(-0.007,0.045,0,0.023,0.012,0.013,"!e9bb78",false,key)
+	world.label("",Vector3(0,-0.031,0.011),0.025,"ffe6ba",0,key)
 	body.collision_layer=2
 	body.collision_mask=1
 	body.floor_snap_length=0.45
@@ -105,6 +130,16 @@ func debug_jump(a):
 	ui.open("")
 	sync_phase()
 
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		shutdown()
+
+func shutdown():
+	if sound:
+		sound.drain()
+		await get_tree().create_timer(0.13).timeout
+	get_tree().quit()
+
 func pid():
 	return net.id()
 
@@ -135,6 +170,7 @@ func activate():
 	body.position=Vector3(2.46,0.11,19.5) if sim.s.phase=="car" else Vector3(-2,0.08,-11)
 	body.rotation.y=0.11 if sim.s.phase=="car" else 0.0
 	pitch=0
+	eyes.rotation.x=0
 	ui.open("")
 	sync_phase()
 
@@ -142,6 +178,11 @@ func sync_phase():
 	var phase=sim.s.phase
 	if phase==last_phase:
 		return
+	if phase=="night" and last_phase=="morning":
+		body.position=Vector3(-1.6+0.58*(pid()%4),0.11,-11.24)
+		body.rotation.y=0
+		eyes.rotation.x=-0.16
+		pitch=-0.16
 	last_phase=phase
 	if phase=="car":
 		view.position=L.START+Vector3(-0.41,1.27,-1.21)
@@ -149,6 +190,9 @@ func sync_phase():
 		view.current=true
 	elif phase in ["morning","final","ending"]:
 		if phase=="ending":
+			end_time=0
+			world.ending_scene(sim.s.ending,view)
+			sound.play("song" if sim.s.ending=="home" else "wrong",view.position)
 			var f=FileAccess.open("user://done",FileAccess.WRITE)
 			if f:
 				f.store_8(1)
@@ -169,20 +213,18 @@ func send(action,arg=0):
 	after(action,res)
 
 func after(action,res):
-	if res and res!="✓" and ui.menu!="" and action not in ["inspect","pay","rate","buy","toggle","sheets","stock"]:
-		ui.say(res)
 	if res and res!="✓":
 		ui.say(res)
 	sync_phase()
 	if action in ["inspect","pay","rate","buy","toggle","sheets","stock"]:
 		if action=="buy" and res=="✓":
-			save_game()
+			sim.checkpoint.emit()
 		ui.open(ui.menu)
 	elif ui.menu not in ["morning","final","ending"]:
 		ui.open("")
 
 func cameras():
-	var points=[[Vector3(3.2,2.72,-9.6),Vector3(-0.5,1.28,-14.5)],[Vector3(-10.9,2.79,-7.2),Vector3(-13.1,1.42,-10.93)],[Vector3(10.85,2.73,-10),Vector3(12.15,1.51,5)],[Vector3(-10.82,2.64,19),Vector3(-12,1.5,-2)]]
+	var points=[[Vector3(3.2,2.72,-9.6),Vector3(-0.5,1.28,-14.5)],[Vector3(-13.46,2.63,-9.31),Vector3(-15.45,1.35,-10.85)],[Vector3(10.85,2.73,-10),Vector3(12.15,1.51,5)],[Vector3(-10.82,2.64,19),Vector3(-12,1.5,-2)]]
 	cam_index=cam_index%(4 if "camera" in sim.s.up else 2)
 	view.position=points[cam_index][0]
 	view.look_at(points[cam_index][1])
@@ -259,6 +301,8 @@ func _unhandled_input(e):
 func _physics_process(dt):
 	if not active:
 		return
+	if ui.menu=="guest" and sim.waiting().get("id",-1)!=ui.selected_guest:
+		ui.open("")
 	if ui.menu in ["pause","options","developer"] and net.mode=="offline":
 		return
 	if ui.menu=="" and sim.s.phase!="car" and pid() not in sim.s.scene.hidden:
@@ -300,11 +344,31 @@ func _process(dt):
 	if ui.pane==null:
 		return
 	world.refresh(sim.s,dt,ui.opts)
+	if sim.s.phase=="ending":
+		if sim.s.ending=="paid" and end_time<3.6 and end_time+dt>=3.6:
+			sound.play("pipe",Vector3(1,1,22.0))
+		end_time+=dt
+		view.translate_object_local(Vector3(0,0,-0.06*dt*exp(-0.25*end_time)))
+	var dawn=sim.s.ending in ["home","evac"]
+	world.sky.background_color=Color("df906a") if dawn else Color("1b2837")
+	world.sky.fog_light_color=Color("f99774") if dawn else Color("405872")
+	world.rain.visible=not dawn
 	net.render(dt)
 	if ui.menu!="cctv" and (net.mode=="offline" or pid()!=1):
 		world.effects.porter.visible=false
-	if pid() in sim.s.scene.hidden:
-		world.sky.ambient_light_energy=0.1
+	dash.visible=active and sim.s.phase=="car"
+	var item=sim.key(pid())
+	carried.visible=ui.menu==""
+	carried.get_child(0).visible=str(item)=="linen"
+	carried.get_child(1).visible=item is int
+	if item is int:
+		carried.get_child(1).get_child(3).text="%02d"%item
+	carried.position.y=sin(foot)*0.009 if ui.opts.shake else 0
+
 	eyes.fov=ui.opts.fov
-	world.sky.ambient_light_energy=ui.opts.light*(0.39 if sim.s.outage else 0.65)
+	var dark=sim.s.outage or pid() in sim.s.scene.hidden or (sim.s.isolated and body.position.x>10)
+	world.sky.ambient_light_energy=ui.opts.light*(0.16 if dark else (0.95 if dawn else 0.56))
+	if ui.menu=="cctv" and sim.s.outage:
+		eyes.current=true
+		ui.open("")
 	ui.update(sim.s,dt,focus)

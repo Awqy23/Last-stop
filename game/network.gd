@@ -104,7 +104,7 @@ func pose(pos:Vector3,yaw:float,quiet:bool,moving:bool):
 		return
 	game.sim.people[who]={"pos":pos,"yaw":yaw,"quiet":quiet,"moving":moving}
 
-@rpc("authority","call_remote","unreliable",2)
+@rpc("authority","call_remote","reliable",2)
 func snapshot(serial:int,state:Dictionary,players:Dictionary):
 	if mode!="client" or serial<=last_seq:
 		return

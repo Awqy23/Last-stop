@@ -7,6 +7,7 @@ const CAP={
 	"key":"[Schlüssel]|[Key]","ring":"[Telefon]|[Phone]","bell":"[Glocke]|[Bell]",
 	"motor":"[Motor im Hof]|[Engine outside]","pipe":"[Metallrohr]|[Pipe]",
 	"heavy":"[Schwere Schritte]|[Heavy steps]","buzz":"[Elektrisches Brummen]|[Electrical hum]"}
+var draining=false
 var waves={}
 var random=RandomNumberGenerator.new()
 var game
@@ -94,7 +95,15 @@ func source(k,pos,db):
 	a.play()
 	return a
 
+func drain():
+	draining=true
+	for a in get_children():
+		a.stop()
+		a.stream=null
+
 func play(k,pos):
+	if draining:
+		return
 	if k=="silence":
 		silence=3.0
 		return
@@ -108,7 +117,7 @@ func play(k,pos):
 	a.finished.connect(a.queue_free)
 
 func _physics_process(dt):
-	if not game:
+	if draining or not game:
 		return
 	silence-=dt
 	passing-=dt

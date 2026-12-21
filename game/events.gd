@@ -80,10 +80,24 @@ static func minor(sim):
 	sc.minor_id=i
 	sc.minor_room=n
 	sc.fade=s.t+24
+	if i==6:
+		for j in range(1,17):
+			var k=1+(n+j-1)%16
+			if s.rooms[k]=="free":
+				s.doors[k]=not s.doors.get(k,false)
+				n=k
+				break
+	if i==5:
+		s.archive.append("%02d   /   …   /   %02d:00"%[n,sim.rng.randi_range(0,5)])
 	var at=L.hall(n)
 	match i:
 		0:
-			s.whisper="%02d"%n
+			var empty=s.rooms.find("free")
+			if empty<1:
+				empty=s.rooms.find("dirty")
+			if empty<1:
+				empty=s.rooms.find("closed")
+			s.whisper="%02d"%maxi(0,empty)
 			at=Vector3(1.7,1,-13)
 		1,5,11: at=Vector3(0,1,-13)
 		2,8: at=Vector3(-8,1,-15)
@@ -113,7 +127,9 @@ static func trigger(sim):
 				s.phone="copy"
 				sim.ring()
 			else:
-				sc.main=false
+				sc.main=s.t>365
+				if sc.main:
+					sc.end=s.t+1
 		"13":
 			s.special.knock=true
 			sim.sound.emit("song" if s.special.real else "wrong",L.door(13))
@@ -122,7 +138,7 @@ static func trigger(sim):
 static func tick(sim,dt):
 	var s=sim.s
 	var sc=s.scene
-	if s.day==1 and not s.loop:
+	if s.day==1 and not s.loop and s.incident=="copy":
 		sc.main=s.count>=3
 		return
 	if not sc.main and s.t>=(450 if s.incident=="13" else 115):
@@ -165,7 +181,7 @@ static func hunt(sim,dt):
 		return
 	t.alert-=dt
 	if sc.noise>s.t:
-		t.dest=sc.spot
+		t.dest=Vector3(0,0,-7.7) if t.pos.z> -7.65 and absf(t.pos.x)>0.20 else sc.spot
 		t.alert=2.0
 	else:
 		for id in sim.people:
@@ -177,7 +193,16 @@ static func hunt(sim,dt):
 				t.alert=3.0
 				break
 		if t.alert<=0:
-			t.dest=Vector3(0,0,-8) if sc.washer else Vector3(-8,0,14)
+			if not sc.washer:
+				t.dest=Vector3(-8,0,14)
+			elif t.pos.z> -7.65:
+				t.dest=Vector3(0,0,-7.7)
+			elif t.pos.z> -10.8:
+				t.dest=Vector3(0,0,-11)
+			elif t.pos.x<5.4:
+				t.dest=Vector3(5.6,0,-11)
+			else:
+				t.dest=Vector3(5.4,0,-14.5)
 	var dir=t.dest-t.pos
 	t.yaw=atan2(dir.x,dir.z)
 	var next=t.pos.move_toward(t.dest,dt*(3.74 if t.alert>0 else 1.65))
@@ -228,7 +253,7 @@ static func action(sim,a,id,arg):
 			else:
 				return "Keine Antwort. Sichere drei Beweise, darunter die Rechnung.|No answer. Collect three clues, including the invoice."
 		"bell":
-			sc.spot=L.DESK
+			sc.spot=Vector3(0,0,-10.65)
 			sc.noise=s.t+11
 			sim.ring("bell")
 		"washer":
